@@ -10,6 +10,7 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     qr_hmac_secret: Mapped[str | None] = mapped_column(String(64))
     nickname: Mapped[str | None] = mapped_column(String(20), default=None)
+    bgg_username: Mapped[str | None] = mapped_column(String(100), default=None)
     name: Mapped[str | None] = mapped_column(String(50), default=None)
     surname: Mapped[str | None] = mapped_column(String(50), default=None)
     email: Mapped[str] = mapped_column(String(255), nullable=False)

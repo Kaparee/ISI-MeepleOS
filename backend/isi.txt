@@ -1,0 +1,177 @@
+Table games {
+  id uuid [primary key]
+  bgg_id int [not null] // CREATE UNIQUE INDEX uq_games_bgg_id ON games (bgg_id) WHERE deleted_at IS NULL;
+  title varchar(255) [not null]
+  polish_title varchar(255)
+  text_heaviness smallint // CHECK (text_heaviness BETWEEN 1 AND 5)
+  tutorial_video_url_pl varchar(500)
+  tutorial_video_url_eng varchar(500)
+  publisher varchar(255)
+  designer varchar(255)
+  min_player int // CHECK (min_player <= max_player)
+  max_player int
+  optimal_player int
+  community_players_min int
+  community_players_max int
+  min_age int
+  community_min_age int
+  min_playtime int
+  max_playtime int
+  optimal_playtime int
+  weight decimal(4,2)
+  bayes_avg decimal(4,2)
+  stddev decimal(4,2)
+  bgg_rank int
+  users_rated int
+  year_published int
+  image_url text
+  thumbnail_url text
+  description text
+  local_play_count int [not null, default: 0]
+  local_avg_playtime decimal(6,2)
+  local_avg_rating decimal(4,2)
+  local_rating_count int [not null, default: 0]
+  owned int
+  shelf_of_shame_index decimal(5,4)
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+}
+
+Table users {
+  id uuid [pk]
+  nickname varchar(20) [default: null] // CREATE UNIQUE INDEX uq_users_nickname ON users (nickname) WHERE deleted_at IS NULL;
+  bgg_username varchar(100) [null]
+  name varchar(50) [default: null]
+  surname varchar(50) [default: null]
+  email varchar(255) [not null] //CREATE UNIQUE INDEX uq_users_email ON users (email) WHERE deleted_at IS NULL;
+  phone_number varchar(50) [default: null] //CREATE UNIQUE INDEX uq_users_phone ON users (phone_number) WHERE deleted_at IS NULL;
+  hash_password varchar(255) [default: null]
+  account_status enum('normal', 'shadow', 'restricted', 'banned') [not null, default: 'normal']
+  user_role enum('customer', 'staff', 'manager', 'admin') [not null, default: 'customer']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+}
+
+Table mechanics {
+  id uuid [pk]
+  bgg_id int [not null] // CREATE UNIQUE INDEX uq_mechanics_bgg_id ON mechanics (bgg_id) WHERE deleted_at IS NULL;
+  name varchar(100) [not null]
+  group_name varchar(50)
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+}
+
+Table categories {
+  id uuid [pk]
+  bgg_id int [not null] // CREATE UNIQUE INDEX uq_categories_bgg_id ON categories (bgg_id) WHERE deleted_at IS NULL;
+  name varchar(255) [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+}
+
+Table game_mechanics {
+  game_id uuid [not null]
+  mechanic_id uuid [not null]
+  indexes {
+    (game_id, mechanic_id) [pk]
+  }
+}
+Table game_categories {
+  game_id uuid [not null]
+  category_id uuid [not null]
+  indexes {
+    (game_id, category_id) [pk]
+  }
+}
+
+Table user_ratings {
+  user_id uuid [not null]
+  game_id uuid [not null]
+  rating decimal(4,2) [not null] // CHECK (rating >= 1.0 AND rating <= 10.0)
+  created_at timestamptz [not null, default: `now()`]
+  indexes {
+    (game_id, user_id) [pk]
+  }
+}
+
+Table recommendations {
+  id uuid [pk]
+  user_id uuid
+  session_id uuid
+  game_id uuid [not null]
+  score decimal(4,2) [not null]
+  base_value decimal(6,4) [null]
+  algorithm_type enum('content_based', 'collaborative', 'group_avg', 'group_least_misery', 'hybrid')
+  explanation text [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+}
+
+Table recommendation_shap_values {
+  id uuid [pk]
+  recommendation_id uuid [not null]
+  feature_name varchar(100) [not null]
+  feature_display_name varchar(100) [null]
+  feature_value varchar(100) [null]
+  shap_value decimal(6,4) [not null]
+  created_at timestamptz [not null, default: `now()`]
+  indexes {
+    (recommendation_id, feature_name) [unique]
+  }
+}
+
+Table recommendation_feedbacks {
+  id uuid [pk]
+  recommendation_id uuid [unique, not null]
+  rating_stars int [not null] // CHECK (rating_stars BETWEEN 1 AND 5)
+  description varchar(255)
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+}
+
+Table game_sessions {
+  id uuid [pk]
+  game_id uuid [not null]
+  host_user_id uuid [not null]
+  chosen_recommendation_id uuid [null]
+  player_count int [not null]
+  status enum('in_progress', 'completed', 'abandoned') [not null, default: 'in_progress']
+  duration_minutes int
+  predicted_duration_minutes int
+  played_at timestamptz [not null, default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+}
+Table session_players {
+  session_id uuid [not null]
+  user_id uuid [not null]
+  score decimal(6,2)
+  result enum('win', 'loss', 'draw', 'coop_win', 'coop_loss')
+  indexes {
+    (session_id, user_id) [pk]
+  }
+}
+
+Ref: game_mechanics.game_id > games.id
+Ref: game_mechanics.mechanic_id > mechanics.id
+Ref: game_categories.game_id > games.id
+Ref: game_categories.category_id > categories.id
+Ref: user_ratings.user_id > users.id
+Ref: user_ratings.game_id > games.id
+Ref: game_sessions.game_id > games.id
+Ref: game_sessions.host_user_id > users.id
+Ref: game_sessions.chosen_recommendation_id > recommendations.id
+Ref: recommendations.session_id > game_sessions.id
+Ref: session_players.session_id > game_sessions.id
+Ref: session_players.user_id > users.id
+Ref: recommendations.user_id > users.id
+Ref: recommendations.game_id > games.id
+Ref: recommendation_shap_values.recommendation_id > recommendations.id
+Ref: recommendation_feedbacks.recommendation_id - recommendations.id

@@ -53,7 +53,9 @@ postgres_data/
 
 # 7. Duże pliki i archiwa danych
 *.csv
+!backend/app/bgg_cache/bgg_plays/training_plays.csv
 *.zip
+backend/app/bgg_cache/plays/*.xml
 
 # 8. Folder z całą dokumentacją, specyfikacjami i danymi analitycznymi
 Folder informacyjny/

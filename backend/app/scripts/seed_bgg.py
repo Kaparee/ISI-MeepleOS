@@ -1,4 +1,5 @@
 import csv
+import sys
 from pathlib import Path
 import html
 import json
@@ -6,12 +7,13 @@ import re
 import time
 import xml.etree.ElementTree as ET
 import os
+import asyncio
 from dotenv import load_dotenv
 import requests
-from app.core.database import AsyncSessionLocal
+
+from app.core.database import AsyncSessionLocal, engine, Base
 from sqlalchemy import select
 from app.models.game import Game, Mechanic, Category
-import asyncio
 
 def get_top_bgg_ids(csv_path: Path, limit: int = 1000) -> list[int]:
     ranked_games = []
@@ -75,7 +77,7 @@ def parse_bgg_item(item):
     if not polish_title:
         for alt_name in item.findall("./name[@type='alternate']"):
             val = alt_name.get("value", "")
-            if "Catan" in val and any(pl_char in val for pl_char in ["Osadnicy", "planszowa"]):
+            if any(char in val for char in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"):
                 polish_title = clean_text(val)
                 break
 
@@ -210,9 +212,16 @@ def parse_bgg_item(item):
         stddev = safe_float(ratings.find("stddev").get("value")) if ratings.find("stddev") is not None else None
         users_rated = safe_int(ratings.find("usersrated").get("value")) if ratings.find("usersrated") is not None else None
 
+        owned = safe_int(ratings.find("owned").get("value")) if ratings.find("owned") is not None else None
+
+        shelf_of_shame_index = None
+        if owned and users_rated is not None and owned > 0:
+            shelf_of_shame_index = round(max(0.0, 1.0 - (users_rated / owned)), 4)
+
         rank_elem = ratings.find("./ranks/rank[@type='subtype'][@name='boardgame']")
         if rank_elem is not None:
             bgg_rank = safe_int(rank_elem.get("value"))
+
 
     mechanics = []
     for mech in item.findall("./link[@type='boardgamemechanic']"):
@@ -258,15 +267,17 @@ def parse_bgg_item(item):
         "image_url": image_url,
         "thumbnail_url": thumbnail_url,
         "description": description,
+        "owned": owned,
+        "shelf_of_shame_index": shelf_of_shame_index,
         "mechanics": mechanics,
-        "categories": categories
+        "categories": categories,
     }
 
     return game_data
 
 def pobierz_gry(top_ids, rozmiar_paczki):
     ilosc_gier = len(top_ids)
-    sciezka_cache = Path(__file__).resolve().parent / "bgg_cache" / f"top{ilosc_gier}_games.json"
+    sciezka_cache = Path(__file__).resolve().parents[1] / "bgg_cache" / "games" / f"top{ilosc_gier}_games.json"
     if sciezka_cache.exists():
         print(f"[CACHE] Plik {sciezka_cache} już istnieje! Pomijam pobieranie z sieci.")
         with open(sciezka_cache, "r", encoding="utf-8") as f:
@@ -274,10 +285,12 @@ def pobierz_gry(top_ids, rozmiar_paczki):
 
     load_dotenv()
     url = "https://boardgamegeek.com/xmlapi2/thing"
-    headers = {"Authorization": f"Bearer {os.getenv("BGG_API_KEY")}", }
+    headers = {"User-Agent": "MeepleOS/1.0"}
+    api_key = os.getenv("BGG_API_KEY")
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
 
     start_time = time.perf_counter()
-    os.makedirs("games", exist_ok=True)
 
     try:
         wszystkie_gry = []
@@ -299,7 +312,6 @@ def pobierz_gry(top_ids, rozmiar_paczki):
                 wszystkie_gry.append(parsed_game)
                 print(f"[PARSER] Pobrano: {parsed_game['title']} (ID: {parsed_game['bgg_id']})")
 
-        sciezka_cache = Path(__file__).resolve().parent / "bgg_cache" / f"top{ilosc_gier}_games.json"
         sciezka_cache.parent.mkdir(parents=True, exist_ok=True)
 
         with open(sciezka_cache, "w", encoding="utf-8") as f:
@@ -313,8 +325,13 @@ def pobierz_gry(top_ids, rozmiar_paczki):
 
     except Exception as ex:
         print(f"Coś poszło nie tak: {ex}")
+        raise
 
 async def seed_database(games_data: list[dict]):
+    # Upewnij się, że tabele w bazie danych istnieją
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
     async with AsyncSessionLocal() as session:
         result_m = await session.execute(select(Mechanic))
         existing_mechanics: dict[int, Mechanic] = {m.bgg_id: m for m in result_m.scalars().all()}
@@ -335,8 +352,12 @@ async def seed_database(games_data: list[dict]):
                 continue
 
             mechaniki_dla_gry = []
+            seen_m = set()
             for m_data in g.get("mechanics", []):
-                m_id = m_data["bgg_id"]
+                m_id = m_data.get("bgg_id")
+                if not m_id or m_id in seen_m:
+                    continue
+                seen_m.add(m_id)
                 if m_id not in existing_mechanics:
                     nowa_m = Mechanic(bgg_id=m_id, name=m_data["name"])
                     session.add(nowa_m)
@@ -344,8 +365,12 @@ async def seed_database(games_data: list[dict]):
                 mechaniki_dla_gry.append(existing_mechanics[m_id])
 
             kategorie_dla_gry = []
+            seen_c = set()
             for c_data in g.get("categories", []):
-                c_id = c_data["bgg_id"]
+                c_id = c_data.get("bgg_id")
+                if not c_id or c_id in seen_c:
+                    continue
+                seen_c.add(c_id)
                 if c_id not in existing_categories:
                     nowa_c = Category(bgg_id=c_id, name=c_data["name"])
                     session.add(nowa_c)
@@ -381,8 +406,10 @@ async def seed_database(games_data: list[dict]):
                 image_url=g.get("image_url"),
                 thumbnail_url=g.get("thumbnail_url"),
                 description=g.get("description"),
+                owned=g.get("owned"),
+                shelf_of_shame_index=g.get("shelf_of_shame_index"),
                 mechanics=mechaniki_dla_gry,
-                categories=kategorie_dla_gry
+                categories=kategorie_dla_gry,
             )
 
             session.add(nowa_gra)
@@ -393,8 +420,24 @@ async def seed_database(games_data: list[dict]):
         print(f"[SUKCES] Zapisano do bazy {nowe_gry_count} nowych gier!")
 
 if __name__ == "__main__":
+    cache_top1000 = Path(__file__).resolve().parents[1] / "bgg_cache" / "games" / "top1000_games.json"
     sciezka_csv = Path(__file__).resolve().parents[3] / "dane_kaggle" / "game.csv"
-    top_ids = get_top_bgg_ids(sciezka_csv, limit=1000)
-    rozmiar_paczki = 20
-    gry = pobierz_gry(top_ids, rozmiar_paczki)
-    asyncio.run(seed_database(gry))
+    if not sciezka_csv.exists():
+        sciezka_csv = Path(__file__).resolve().parents[2] / "data" / "game.csv"
+
+    if cache_top1000.exists():
+        print(f"[CACHE] Ładuję gry bezpośrednio z {cache_top1000}...")
+        with open(cache_top1000, "r", encoding="utf-8") as f:
+            gry = json.load(f)
+    elif sciezka_csv.exists():
+        top_ids = get_top_bgg_ids(sciezka_csv, limit=1000)
+        rozmiar_paczki = 20
+        gry = pobierz_gry(top_ids, rozmiar_paczki)
+    else:
+        print(f"[BŁĄD] Brak pliku cache ({cache_top1000}) oraz brak pliku {sciezka_csv}.")
+        gry = None
+
+    if gry:
+        asyncio.run(seed_database(gry))
+    else:
+        print("[BŁĄD] Nie pobrano gier – przerywam seedowanie.")

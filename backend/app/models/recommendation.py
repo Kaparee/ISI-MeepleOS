@@ -12,6 +12,7 @@ class Recommendation(Base):
     session_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("match_sessions.id", ondelete="SET NULL"), default=None)
     game_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("games.id", ondelete="CASCADE"), nullable=False)
     score: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)
+    base_value: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), default=None)
     algorithm_type: Mapped[str] = mapped_column(String(30), nullable=False)
     explanation: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -21,6 +22,23 @@ class Recommendation(Base):
     user: Mapped["User | None"] = relationship("User")
     session: Mapped["MatchSession | None"] = relationship("MatchSession")
     feedback: Mapped["RecommendationFeedback | None"] = relationship("RecommendationFeedback", back_populates="recommendation", uselist=False)
+    shap_values: Mapped[list["RecommendationShapValue"]] = relationship("RecommendationShapValue", back_populates="recommendation", cascade="all, delete-orphan")
+
+class RecommendationShapValue(Base):
+    __tablename__ = "recommendation_shap_values"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    recommendation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recommendations.id", ondelete="CASCADE"), nullable=False)
+    feature_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    feature_display_name: Mapped[str | None] = mapped_column(String(100), default=None)
+    feature_value: Mapped[str | None] = mapped_column(String(100), default=None)
+    shap_value: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    recommendation: Mapped["Recommendation"] = relationship("Recommendation", back_populates="shap_values")
+
+    __table_args__ = (
+        Index("uq_rec_shap_rec_feature", recommendation_id, feature_name, unique=True),
+    )
 
 class RecommendationFeedback(Base):
     __tablename__ = "recommendation_feedbacks"

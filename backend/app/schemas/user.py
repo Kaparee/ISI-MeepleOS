@@ -5,6 +5,7 @@ from pydantic import BaseModel, EmailStr, ConfigDict, Field
 class UserBase(BaseModel):
     email: EmailStr
     nickname: str | None = None
+    bgg_username: str | None = None
     name: str | None = None
     surname: str | None = None
     phone_number: str | None = None

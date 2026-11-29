@@ -87,6 +87,8 @@ class Game(Base):
     parent_game: Mapped["Game | None"] = relationship("Game", back_populates="expansions", remote_side=[id])
     mechanics: Mapped[list["Mechanic"]] = relationship(secondary=game_mechanics, back_populates="games")
     categories: Mapped[list["Category"]] = relationship(secondary=game_categories, back_populates="games")
+    owned: Mapped[int | None] = mapped_column(Integer, default=0, nullable=True)
+    shelf_of_shame_index: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
     __table_args__ = (
         Index("uq_games_bgg_id", bgg_id, unique=True, postgresql_where=(deleted_at.is_(None))),
     )
