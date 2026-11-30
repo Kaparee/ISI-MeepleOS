@@ -1,5 +1,4 @@
 import csv
-import sys
 from pathlib import Path
 import html
 import json
@@ -41,13 +40,11 @@ def clean_text(text):
         return re.sub(r'\s+', ' ', text).strip()
     return None
 
-
 def safe_int(val, default=None):
     try:
         return int(val)
     except (ValueError, TypeError):
         return default
-
 
 def safe_float(val, default=None, ndigits=2):
     try:
@@ -55,7 +52,6 @@ def safe_float(val, default=None, ndigits=2):
         return round(res, ndigits) if ndigits is not None else res
     except (ValueError, TypeError):
         return default
-
 
 def parse_bgg_item(item):
     bgg_id = safe_int(item.get("id"))
@@ -80,8 +76,6 @@ def parse_bgg_item(item):
             if any(char in val for char in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"):
                 polish_title = clean_text(val)
                 break
-
-
 
     min_player_elem = item.find("minplayers")
     min_player = safe_int(min_player_elem.get("value")) if min_player_elem is not None else None
@@ -209,7 +203,6 @@ def parse_bgg_item(item):
     numweights = None
     shelf_of_shame_index = None
 
-
     ratings = item.find("./statistics/ratings")
     if ratings is not None:
         w_val = safe_float(ratings.find("averageweight").get("value")) if ratings.find("averageweight") is not None else None
@@ -240,7 +233,6 @@ def parse_bgg_item(item):
         if rank_elem is not None:
             bgg_rank = safe_int(rank_elem.get("value"))
 
-    # Matches Kickstarter as well as other BGG Crowdfunding:* families
     is_kickstarter = any(
         "Crowdfunding:" in (fam.get("value") or "")
         for fam in item.findall("./link[@type='boardgamefamily']")
@@ -306,10 +298,10 @@ def parse_bgg_item(item):
 
     return game_data
 
-def pobierz_gry(top_ids, rozmiar_paczki, force_refresh: bool = False):
+def pobierz_gry(top_ids, rozmiar_paczki):
     ilosc_gier = len(top_ids)
     sciezka_cache = Path(__file__).resolve().parents[1] / "bgg_cache" / "games" / f"top{ilosc_gier}_games.json"
-    if sciezka_cache.exists() and not force_refresh:
+    if sciezka_cache.exists():
         print(f"[CACHE] Plik {sciezka_cache} już istnieje! Pomijam pobieranie z sieci.")
         with open(sciezka_cache, "r", encoding="utf-8") as f:
             return json.load(f)
@@ -376,7 +368,6 @@ def pobierz_gry(top_ids, rozmiar_paczki, force_refresh: bool = False):
         raise
 
 async def seed_database(games_data: list[dict]):
-    # Upewnij się, że tabele w bazie danych istnieją
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
@@ -391,6 +382,30 @@ async def seed_database(games_data: list[dict]):
         existing_game_ids: set[int] = set(result_g.scalars().all())
 
         print(f"[BAZA] W bazie jest już: {len(existing_game_ids)} gier, {len(existing_mechanics)} mechanik, {len(existing_categories)} kategorii.")
+
+        sciezka_data = Path(__file__).resolve().parents[2] / "data"
+        mechanics_csv = sciezka_data / "mechanic.csv"
+        categories_csv = sciezka_data / "category.csv"
+
+        if mechanics_csv.exists():
+            with open(mechanics_csv, "r", encoding="utf-8") as f:
+                for row in csv.DictReader(f):
+                    m_id = int(row["id_mechanic"])
+                    name = row["mechanic"].strip()
+                    if m_id not in existing_mechanics:
+                        nowa_m = Mechanic(bgg_id=m_id, name=name)
+                        session.add(nowa_m)
+                        existing_mechanics[m_id] = nowa_m
+
+        if categories_csv.exists():
+            with open(categories_csv, "r", encoding="utf-8") as f:
+                for row in csv.DictReader(f):
+                    c_id = int(row["id_category"])
+                    name = row["category"].strip()
+                    if c_id not in existing_categories:
+                        nowa_c = Category(bgg_id=c_id, name=name)
+                        session.add(nowa_c)
+                        existing_categories[c_id] = nowa_c
 
         nowe_gry_count = 0
 
@@ -474,9 +489,10 @@ async def seed_database(games_data: list[dict]):
         await session.commit()
         print(f"[SUKCES] Zapisano do bazy {nowe_gry_count} nowych gier!")
 
+
 if __name__ == "__main__":
-    force_refresh = "--refresh" in sys.argv
-    cache_top1000 = Path(__file__).resolve().parents[1] / "bgg_cache" / "games" / "top1000_games.json"
+    ile_gier = 2000
+    cache_top = Path(__file__).resolve().parents[1] / "bgg_cache" / "games" / f"top{ile_gier}_games.json"
     sciezka_csv = Path(__file__).resolve().parents[3] / "dane_kaggle" / "game.csv"
     if not sciezka_csv.exists():
         sciezka_csv = Path(__file__).resolve().parents[2] / "data" / "game.csv"
@@ -484,21 +500,21 @@ if __name__ == "__main__":
     gry = None
     rozmiar_paczki = 20
 
-    if cache_top1000.exists() and not force_refresh:
-        print(f"[CACHE] Ładuję gry bezpośrednio z {cache_top1000}...")
-        with open(cache_top1000, "r", encoding="utf-8") as f:
+    if cache_top.exists():
+        print(f"[CACHE] Ładuję gry bezpośrednio z {cache_top}...")
+        with open(cache_top, "r", encoding="utf-8") as f:
             gry = json.load(f)
-    elif cache_top1000.exists() and force_refresh:
-        print(f"[REFRESH] Odświeżam dane z BGG API dla ID zapisanych w {cache_top1000}...")
-        with open(cache_top1000, "r", encoding="utf-8") as f:
+    elif cache_top.exists():
+        print(f"[REFRESH] Odświeżam dane z BGG API dla ID zapisanych w {cache_top}...")
+        with open(cache_top, "r", encoding="utf-8") as f:
             stare_gry = json.load(f)
         top_ids = [g["bgg_id"] for g in stare_gry if g.get("bgg_id")]
-        gry = pobierz_gry(top_ids, rozmiar_paczki, force_refresh=True)
+        gry = pobierz_gry(top_ids, rozmiar_paczki)
     elif sciezka_csv.exists():
-        top_ids = get_top_bgg_ids(sciezka_csv, limit=1000)
-        gry = pobierz_gry(top_ids, rozmiar_paczki, force_refresh=force_refresh)
+        top_ids = get_top_bgg_ids(sciezka_csv, limit=ile_gier)
+        gry = pobierz_gry(top_ids, rozmiar_paczki)
     else:
-        print(f"[BŁĄD] Brak pliku cache ({cache_top1000}) oraz brak pliku {sciezka_csv}.")
+        print(f"[BŁĄD] Brak pliku cache ({cache_top}) oraz brak pliku {sciezka_csv}.")
 
     if gry:
         asyncio.run(seed_database(gry))

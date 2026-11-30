@@ -56,7 +56,6 @@ def pobierz_rozgrywki_bgg(
     game_title: str | None = None,
     progress_prefix: str = "",
 ) -> Path:
-    """Download BGG play logs for a game up to ilosc_stron pages, resuming from cache when possible."""
     load_dotenv(Path(__file__).resolve().parents[2] / ".env")
     RAW_JSON_PLAYS_DIR.mkdir(parents=True, exist_ok=True)
     plik_json = RAW_JSON_PLAYS_DIR / f"{bgg_id}_rozgrywki.json"
@@ -138,8 +137,8 @@ def pobierz_rozgrywki_bgg(
     return plik_json
 
 
-def load_games_metadata() -> dict[int, dict]:
-    games_json = CACHE_DIR / "games" / "top1000_games.json"
+def load_games_metadata(ile_gier = 1000) -> dict[int, dict]:
+    games_json = CACHE_DIR / "games" / f"top{ile_gier}_games.json"
     if not games_json.exists():
         raise FileNotFoundError(f"Nie znaleziono pliku cache: {games_json}")
 
@@ -294,9 +293,9 @@ def parsuj_i_oczysc_rozgrywki(json_files: list[Path], games_meta: dict[int, dict
 
     return pd.DataFrame(cleaned_rows)
 
-def przetworz_rozgrywki(bgg_ids: list[int] = [13], ilosc_stron: int = 10, force_refresh: bool = False, offline_only: bool = False) -> pd.DataFrame:
+def przetworz_rozgrywki(bgg_ids: list[int] = [13], ilosc_stron: int = 10, force_refresh: bool = False, offline_only: bool = False, ile_gier = 1000) -> pd.DataFrame:
     CLEAN_PLAYS_DIR.mkdir(parents=True, exist_ok=True)
-    games_meta = load_games_metadata()
+    games_meta = load_games_metadata(ile_gier)
     total_games = len(bgg_ids)
 
     if offline_only:
@@ -369,7 +368,8 @@ def pobierz_reprezentatywne_gry(n_na_trudnosc: int = 4) -> list[int]:
 if __name__ == "__main__":
     start_time = time.perf_counter()
     wybrane_gry = pobierz_reprezentatywne_gry(n_na_trudnosc=4)
-    df = przetworz_rozgrywki(bgg_ids=wybrane_gry, ilosc_stron=30, force_refresh=False, offline_only=True)
+    ile_gier = 2000
+    df = przetworz_rozgrywki(bgg_ids=wybrane_gry, ilosc_stron=30, force_refresh=False, offline_only=True, ile_gier=ile_gier)
     end_time = time.perf_counter()
     total_time = end_time - start_time
     print(f"Czas wykonania: {total_time:.2f} sekund")
