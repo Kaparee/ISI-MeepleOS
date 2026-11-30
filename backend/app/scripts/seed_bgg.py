@@ -200,11 +200,23 @@ def parse_bgg_item(item):
     stddev = None
     users_rated = None
     bgg_rank = None
+    avg = None
+    owned = None
+    wishing = None
+    wanting = None
+    trading = None
+    numcomments = None
+    numweights = None
+    shelf_of_shame_index = None
+
 
     ratings = item.find("./statistics/ratings")
     if ratings is not None:
         w_val = safe_float(ratings.find("averageweight").get("value")) if ratings.find("averageweight") is not None else None
         weight = w_val if (w_val is not None and w_val > 0.0) else None
+
+        a_val = safe_float(ratings.find("average").get("value")) if ratings.find("average") is not None else None
+        avg = a_val if (a_val is not None and a_val > 0.0) else None
 
         b_val = safe_float(ratings.find("bayesaverage").get("value")) if ratings.find("bayesaverage") is not None else None
         bayes_avg = b_val if (b_val is not None and b_val > 0.0) else None
@@ -213,6 +225,12 @@ def parse_bgg_item(item):
         users_rated = safe_int(ratings.find("usersrated").get("value")) if ratings.find("usersrated") is not None else None
 
         owned = safe_int(ratings.find("owned").get("value")) if ratings.find("owned") is not None else None
+        wishing = safe_int(ratings.find("wishing").get("value")) if ratings.find("wishing") is not None else None
+        wanting = safe_int(ratings.find("wanting").get("value")) if ratings.find("wanting") is not None else None
+        trading = safe_int(ratings.find("trading").get("value")) if ratings.find("trading") is not None else None
+
+        numcomments = safe_int(ratings.find("numcomments").get("value")) if ratings.find("numcomments") is not None else None
+        numweights = safe_int(ratings.find("numweights").get("value")) if ratings.find("numweights") is not None else None
 
         shelf_of_shame_index = None
         if owned and users_rated is not None and owned > 0:
@@ -221,6 +239,12 @@ def parse_bgg_item(item):
         rank_elem = ratings.find("./ranks/rank[@type='subtype'][@name='boardgame']")
         if rank_elem is not None:
             bgg_rank = safe_int(rank_elem.get("value"))
+
+    # Matches Kickstarter as well as other BGG Crowdfunding:* families
+    is_kickstarter = any(
+        "Crowdfunding:" in (fam.get("value") or "")
+        for fam in item.findall("./link[@type='boardgamefamily']")
+    )
 
 
     mechanics = []
@@ -269,21 +293,28 @@ def parse_bgg_item(item):
         "description": description,
         "owned": owned,
         "shelf_of_shame_index": shelf_of_shame_index,
+        "average": avg,
+        "wishing": wishing,
+        "wanting": wanting,
+        "trading": trading,
+        "numcomments": numcomments,
+        "numweights": numweights,
+        "is_kickstarter": is_kickstarter,
         "mechanics": mechanics,
         "categories": categories,
     }
 
     return game_data
 
-def pobierz_gry(top_ids, rozmiar_paczki):
+def pobierz_gry(top_ids, rozmiar_paczki, force_refresh: bool = False):
     ilosc_gier = len(top_ids)
     sciezka_cache = Path(__file__).resolve().parents[1] / "bgg_cache" / "games" / f"top{ilosc_gier}_games.json"
-    if sciezka_cache.exists():
+    if sciezka_cache.exists() and not force_refresh:
         print(f"[CACHE] Plik {sciezka_cache} już istnieje! Pomijam pobieranie z sieci.")
         with open(sciezka_cache, "r", encoding="utf-8") as f:
             return json.load(f)
 
-    load_dotenv()
+    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
     url = "https://boardgamegeek.com/xmlapi2/thing"
     headers = {"User-Agent": "MeepleOS/1.0"}
     api_key = os.getenv("BGG_API_KEY")
@@ -302,9 +333,26 @@ def pobierz_gry(top_ids, rozmiar_paczki):
             ids_param = ",".join(str(g_id) for g_id in paczka)
             params = {"id": ids_param, "stats": "1", "versions": "1", "videos": "1", "type": "boardgame"}
             print(f"[{idx}/{lacznie_paczek}] Pobieram paczkę gier: {ids_param}")
-            time.sleep(4)
-            response = requests.get(url, headers=headers, params=params)
-            print("Response: ", response.status_code)
+
+            response = None
+            for attempt in range(1, 5):
+                time.sleep(4)
+                response = requests.get(url, headers=headers, params=params, timeout=30)
+                print("Response: ", response.status_code)
+                if response.status_code == 200:
+                    break
+                if response.status_code == 202:
+                    print(f"[202] BGG przygotowuje paczkę (próba {attempt}/4), czekam 5s...")
+                    time.sleep(5)
+                elif response.status_code == 429:
+                    print(f"[429] Rate limit BGG (próba {attempt}/4), czekam 15s...")
+                    time.sleep(15)
+                else:
+                    response.raise_for_status()
+
+            if response is None or response.status_code != 200:
+                raise RuntimeError(f"Nie udało się pobrać paczki {idx}/{lacznie_paczek} (HTTP {getattr(response, 'status_code', 'brak')}).")
+
             print("--- Wczytywanie i parsowanie ---")
             root = ET.fromstring(response.text)
             for item in root.findall("item"):
@@ -408,6 +456,13 @@ async def seed_database(games_data: list[dict]):
                 description=g.get("description"),
                 owned=g.get("owned"),
                 shelf_of_shame_index=g.get("shelf_of_shame_index"),
+                average=g.get("average"),
+                wishing=g.get("wishing"),
+                wanting=g.get("wanting"),
+                trading=g.get("trading"),
+                numcomments=g.get("numcomments"),
+                numweights=g.get("numweights"),
+                is_kickstarter=g.get("is_kickstarter", False),
                 mechanics=mechaniki_dla_gry,
                 categories=kategorie_dla_gry,
             )
@@ -420,22 +475,30 @@ async def seed_database(games_data: list[dict]):
         print(f"[SUKCES] Zapisano do bazy {nowe_gry_count} nowych gier!")
 
 if __name__ == "__main__":
+    force_refresh = "--refresh" in sys.argv
     cache_top1000 = Path(__file__).resolve().parents[1] / "bgg_cache" / "games" / "top1000_games.json"
     sciezka_csv = Path(__file__).resolve().parents[3] / "dane_kaggle" / "game.csv"
     if not sciezka_csv.exists():
         sciezka_csv = Path(__file__).resolve().parents[2] / "data" / "game.csv"
 
-    if cache_top1000.exists():
+    gry = None
+    rozmiar_paczki = 20
+
+    if cache_top1000.exists() and not force_refresh:
         print(f"[CACHE] Ładuję gry bezpośrednio z {cache_top1000}...")
         with open(cache_top1000, "r", encoding="utf-8") as f:
             gry = json.load(f)
+    elif cache_top1000.exists() and force_refresh:
+        print(f"[REFRESH] Odświeżam dane z BGG API dla ID zapisanych w {cache_top1000}...")
+        with open(cache_top1000, "r", encoding="utf-8") as f:
+            stare_gry = json.load(f)
+        top_ids = [g["bgg_id"] for g in stare_gry if g.get("bgg_id")]
+        gry = pobierz_gry(top_ids, rozmiar_paczki, force_refresh=True)
     elif sciezka_csv.exists():
         top_ids = get_top_bgg_ids(sciezka_csv, limit=1000)
-        rozmiar_paczki = 20
-        gry = pobierz_gry(top_ids, rozmiar_paczki)
+        gry = pobierz_gry(top_ids, rozmiar_paczki, force_refresh=force_refresh)
     else:
         print(f"[BŁĄD] Brak pliku cache ({cache_top1000}) oraz brak pliku {sciezka_csv}.")
-        gry = None
 
     if gry:
         asyncio.run(seed_database(gry))

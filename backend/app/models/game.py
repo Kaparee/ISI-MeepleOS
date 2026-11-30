@@ -89,6 +89,13 @@ class Game(Base):
     categories: Mapped[list["Category"]] = relationship(secondary=game_categories, back_populates="games")
     owned: Mapped[int | None] = mapped_column(Integer, default=0, nullable=True)
     shelf_of_shame_index: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    average: Mapped[Decimal | None] = mapped_column(Numeric(6, 4))
+    wishing: Mapped[int | None] = mapped_column(Integer)
+    wanting: Mapped[int | None] = mapped_column(Integer)
+    trading: Mapped[int | None] = mapped_column(Integer)
+    numcomments: Mapped[int | None] = mapped_column(Integer)
+    numweights: Mapped[int | None] = mapped_column(Integer)
+    is_kickstarter: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     __table_args__ = (
         Index("uq_games_bgg_id", bgg_id, unique=True, postgresql_where=(deleted_at.is_(None))),
     )

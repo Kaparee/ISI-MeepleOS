@@ -8,3 +8,11 @@ bcrypt
 pyjwt
 greenlet
 requests
+httpx
+python-dotenv
+pandas
+numpy
+scikit-learn
+shap
+joblib
+plotly

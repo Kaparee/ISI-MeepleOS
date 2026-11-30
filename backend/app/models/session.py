@@ -11,6 +11,7 @@ class MatchSession(Base):
     game_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("games.id", ondelete="CASCADE"), nullable=False)
     host_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     chosen_recommendation_id: Mapped[uuid.UUID | None] = mapped_column(default=None)
+    player_count: Mapped[int] = mapped_column(Integer, nullable=False)
     played_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     duration_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
     predicted_duration_minutes: Mapped[int | None] = mapped_column(Integer, default=None)

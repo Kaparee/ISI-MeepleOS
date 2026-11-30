@@ -18,7 +18,7 @@ class User(Base):
     hash_password: Mapped[str | None] = mapped_column(String(255), default=None)
     birth_date: Mapped[date | None] = mapped_column(Date, default=None)
     verification_code: Mapped[str | None] = mapped_column(String(255))
-    reset_password_code: Mapped[str | None] = mapped_column(String(255))
+    reset_password_token: Mapped[str | None] = mapped_column(String(255))
     account_status: Mapped[str] = mapped_column(String(20), default="normal")
     user_role: Mapped[str] = mapped_column(String(20), default="customer")
     experience_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
