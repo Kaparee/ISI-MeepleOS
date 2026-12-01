@@ -47,6 +47,20 @@ Table games {
   deleted_at timestamptz
 }
 
+Table game_copies {
+  id uuid [pk]
+  game_id uuid [not null]
+  copy_code varchar(50) [not null] // CREATE UNIQUE INDEX uq_game_copies_code ON game_copies (copy_code) WHERE deleted_at IS NULL;
+  nfc_uid varchar(50) [null] // CREATE UNIQUE INDEX uq_game_copies_nfc ON game_copies (nfc_uid) WHERE deleted_at IS NULL;
+  game_status enum('available', 'rented', 'quarantine', 'maintenance', 'lost') [not null]
+  shelf_location varchar(50)
+  play_count int [not null, default: 0]
+  condition_notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+}
+
 Table users {
   id uuid [pk]
   qr_hmac_secret varchar(64)
@@ -181,6 +195,7 @@ Table match_scores {
 }
 
 Ref: games.parent_game_id > games.id
+Ref: game_copies.game_id > games.id
 Ref: game_mechanics.mechanic_id > mechanics.id
 Ref: game_mechanics.game_id > games.id
 Ref: game_categories.game_id > games.id

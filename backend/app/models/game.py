@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from sqlalchemy import Table, Column, ForeignKey, String, Integer, SmallInteger, Numeric, Boolean, Text, DateTime, func, Index
+from sqlalchemy import Table, Column, ForeignKey, String, Integer, SmallInteger, Numeric, Boolean, Text, DateTime, func, Index, CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 
@@ -80,13 +80,11 @@ class Game(Base):
     local_avg_playtime: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     local_avg_rating: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
     local_rating_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     expansions: Mapped[list["Game"]] = relationship("Game", back_populates="parent_game")
     parent_game: Mapped["Game | None"] = relationship("Game", back_populates="expansions", remote_side=[id])
     mechanics: Mapped[list["Mechanic"]] = relationship(secondary=game_mechanics, back_populates="games")
     categories: Mapped[list["Category"]] = relationship(secondary=game_categories, back_populates="games")
+    copies: Mapped[list["GameCopy"]] = relationship("GameCopy", back_populates="game", cascade="all, delete-orphan")
     owned: Mapped[int | None] = mapped_column(Integer, default=0, nullable=True)
     shelf_of_shame_index: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
     average: Mapped[Decimal | None] = mapped_column(Numeric(6, 4))
@@ -96,7 +94,36 @@ class Game(Base):
     numcomments: Mapped[int | None] = mapped_column(Integer)
     numweights: Mapped[int | None] = mapped_column(Integer)
     is_kickstarter: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     __table_args__ = (
         Index("uq_games_bgg_id", bgg_id, unique=True, postgresql_where=(deleted_at.is_(None))),
+    )
+
+
+class GameCopy(Base):
+    __tablename__ = "game_copies"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    game_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("games.id", ondelete="CASCADE"), nullable=False)
+    copy_code: Mapped[str] = mapped_column(String(50), nullable=False)
+    nfc_uid: Mapped[str | None] = mapped_column(String(50), default=None)
+    game_status: Mapped[str] = mapped_column(String(20), nullable=False, default="available")
+    shelf_location: Mapped[str | None] = mapped_column(String(50), default=None)
+    play_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    condition_notes: Mapped[str | None] = mapped_column(Text, default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    game: Mapped["Game"] = relationship("Game", back_populates="copies")
+    __table_args__ = (
+        Index("uq_game_copies_code", copy_code, unique=True, postgresql_where=(deleted_at.is_(None))),
+        Index("uq_game_copies_nfc", nfc_uid, unique=True, postgresql_where=(deleted_at.is_(None))),
+        Index("idx_game_copies_game_status", game_id, game_status),
+        CheckConstraint(
+            "game_status IN ('available', 'rented', 'quarantine', 'maintenance', 'lost')",
+            name="chk_game_copies_status",
+        ),
     )
 
