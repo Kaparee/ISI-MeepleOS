@@ -7,10 +7,12 @@ from app.models.game import Game
 import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
+from scipy.stats import spearmanr
 
 PLAY_CSV_PATH = Path(__file__).resolve().parents[1] / "bgg_cache" / "bgg_plays" / "training_plays.csv"
 DECIMAL_COLUMNS = ("weight", "bayes_avg", "average", "stddev", "shelf_of_shame_index")
 DISTRIBUTION_COLUMNS = ("optimal_playtime", "weight", "min_player", "max_player", "optimal_player", "min_age", "community_min_age", "bayes_avg", "average", "owned", "users_rated")
+CORRELATION_COLUMNS = ("weight", "optimal_playtime", "year_published", "average", "bayes_avg", "owned", "users_rated", "wishing", "wanting", "trading", "numcomments", "numweights", "shelf_of_shame_index")
 
 async def load_games_dataframe(session: AsyncSession) -> pd.DataFrame:
     stmt = select(Game).where(Game.deleted_at.is_(None)).options(selectinload(Game.mechanics), selectinload(Game.categories))
@@ -98,3 +100,51 @@ def build_distribution_figures(df_games: pd.DataFrame) -> dict[str, go.Figure]:
     age_bar.update_traces(textposition="outside")
 
     return {"playtime_hist":playtime_hist, "playtime_log_hist":playtime_log_hist, "players_bar":players_bar, "age_bar":age_bar}
+
+def _spearman_summary(x: pd.Series, y: pd.Series) -> dict[str, float]:
+    res = spearmanr(x, y, nan_policy="omit")
+    return {
+        "correlation": round(float(res.statistic), 4),
+        "p_value": round(float(res.pvalue), 6),
+    }
+
+
+def compute_correlations(df_games: pd.DataFrame) -> dict[str, object]:
+    numbers = df_games[list(CORRELATION_COLUMNS)]
+    pearson = numbers.corr(method="pearson").round(4).to_dict()
+    spearman = numbers.corr(method="spearman").round(4).to_dict()
+
+    df_modern = df_games[df_games["year_published"] >= 1990]
+    weight_to_bayes_avg = _spearman_summary(df_games["weight"], df_games["bayes_avg"])
+    weight_to_avg = _spearman_summary(df_games["weight"], df_games["average"])
+    year_to_bayes_avg = _spearman_summary(df_modern["year_published"], df_modern["bayes_avg"])
+
+    return {
+        "pearson": pearson,
+        "spearman": spearman,
+        "weight_to_bayes_avg": weight_to_bayes_avg,
+        "weight_to_avg": weight_to_avg,
+        "year_to_bayes_avg": year_to_bayes_avg,
+    }
+
+def build_correlation_figures(df_games: pd.DataFrame) -> dict[str, go.Figure]:
+    heatmap = px.imshow(df_games[list(CORRELATION_COLUMNS)].corr(method="spearman").round(2), text_auto=True, color_continuous_scale="RdBu_r", zmin=-1, zmax=1, aspect="auto", title="Macierz korelacji Spearmana (cechy gier BGG)").update_layout(height=750)
+    weight_vs_rating_scatter = px.scatter(df_games, x="weight", y="bayes_avg", hover_name="title", color="is_kickstarter", opacity=0.6, title="Złożoność gry a ocena Bayesowska", labels={"weight": "Poziom trudności gry", "bayes_avg":"Średnia bayesowska gry", "is_kickstarter":"Czy gra jest crowdfundingowa"})
+    clean = df_games[["weight", "bayes_avg"]].dropna()
+    a, b = np.polyfit(clean["weight"], clean["bayes_avg"], 1)
+    x_line = np.array([clean["weight"].min(), clean["weight"].max()])
+    y_line = a * x_line + b
+    weight_vs_rating_scatter.add_trace(go.Scatter(x=x_line, y=y_line, mode="lines", name="Trend liniowy", line=dict(color="black", width=2)))
+    df_modern = df_games[df_games["year_published"] >= 1990]
+    year_vs_rating_scatter = px.scatter(df_modern, x="year_published", y="bayes_avg", hover_name="title", opacity=0.6, color="is_kickstarter", title="Rok wydania (>= 1990) a ocena Bayesowska", labels={"year_published":"Rok wydania", "bayes_avg":"Ocena Bayesowska (BGG)", "is_kickstarter":"Kickstarter"})
+    clean_year = df_modern[["year_published", "bayes_avg"]].dropna()
+    a_year, b_year = np.polyfit(clean_year["year_published"], clean_year["bayes_avg"], 1)
+    x_year = np.array([clean_year["year_published"].min(), clean_year["year_published"].max()])
+    y_year = a_year * x_year + b_year
+    year_vs_rating_scatter.add_trace(go.Scatter(x=x_year, y=y_year, mode="lines", name="Trend liniowy", line=dict(color="black", width=2)))
+
+    return {
+        "correlation_heatmap":heatmap,
+        "weight_vs_rating_scatter":weight_vs_rating_scatter,
+        "year_vs_rating_scatter":year_vs_rating_scatter,
+    }
