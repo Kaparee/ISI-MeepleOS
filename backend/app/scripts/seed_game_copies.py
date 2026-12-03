@@ -26,7 +26,6 @@ def _pick_status(rng: random.Random) -> str:
 
 
 async def seed_game_copies(limit_games: int = 250) -> None:
-    """Seed sample physical copies in game_copies for cafe shelf availability filtering."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
@@ -54,7 +53,6 @@ async def seed_game_copies(limit_games: int = 250) -> None:
             copies_for_game = 2 if idx < 30 else 1
             for copy_idx in range(copies_for_game):
                 if copy_idx == 0 and idx < 30:
-                    # Guarantee at least one available vs rented mix on top titles
                     status = "available"
                 else:
                     status = _pick_status(rng)

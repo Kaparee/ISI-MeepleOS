@@ -491,7 +491,7 @@ async def seed_database(games_data: list[dict]):
 
 
 if __name__ == "__main__":
-    ile_gier = 2000
+    ile_gier = 5000
     cache_top = Path(__file__).resolve().parents[1] / "bgg_cache" / "games" / f"top{ile_gier}_games.json"
     sciezka_csv = Path(__file__).resolve().parents[3] / "dane_kaggle" / "game.csv"
     if not sciezka_csv.exists():

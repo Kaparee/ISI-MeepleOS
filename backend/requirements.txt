@@ -16,4 +16,5 @@ scikit-learn
 shap
 joblib
 plotly
+kaleido
 scipy

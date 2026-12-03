@@ -208,7 +208,7 @@ def parsuj_i_oczysc_rozgrywki(json_files: list[Path], games_meta: dict[int, dict
                 stats["rejected_zero_length"] += 1
                 continue
 
-            if real_length < 15 or real_length > 360:
+            if real_length < 5 or real_length > 720:
                 stats["rejected_outliers"] += 1
                 continue
 
@@ -234,6 +234,9 @@ def parsuj_i_oczysc_rozgrywki(json_files: list[Path], games_meta: dict[int, dict
             text_heaviness = game["text_heaviness"]
             base_time = game["base_time"]
             paralysis_ratio = round(real_length / base_time, 4) if base_time else 1.0
+            if base_time and (paralysis_ratio < 0.25 or paralysis_ratio > 4.0):
+                stats["rejected_outliers"] += 1
+                continue
             location = (play.get("location") or "").strip()
             is_online = bool(location and ONLINE_LOCATION_PATTERN.search(location))
 
@@ -276,7 +279,7 @@ def parsuj_i_oczysc_rozgrywki(json_files: list[Path], games_meta: dict[int, dict
     print(f"Łącznie sparsowanych partii:          {stats['total_parsed']}")
     print(f"- Odrzucono (nieukończone):           {stats['rejected_incomplete']}")
     print(f"- Odrzucono (czas = 0):               {stats['rejected_zero_length']}")
-    print(f"- Odrzucono (outliery <15/>360 min):  {stats['rejected_outliers']}")
+    print(f"- Odrzucono (outliery <5/>720m lub <0.25x/>4x): {stats['rejected_outliers']}")
     print(f"- Odrzucono (błędna liczba graczy):   {stats['rejected_players_count']}")
     print(f"- Odrzucono (zadeklarowane partie > 1):   {stats['rejected_multi_quantity']}")
     print("-" * 55)
@@ -367,9 +370,9 @@ def pobierz_reprezentatywne_gry(n_na_trudnosc: int = 4) -> list[int]:
 
 if __name__ == "__main__":
     start_time = time.perf_counter()
-    wybrane_gry = pobierz_reprezentatywne_gry(n_na_trudnosc=4)
-    ile_gier = 2000
-    df = przetworz_rozgrywki(bgg_ids=wybrane_gry, ilosc_stron=30, force_refresh=False, offline_only=True, ile_gier=ile_gier)
+    wybrane_gry = pobierz_reprezentatywne_gry(n_na_trudnosc=10)
+    ile_gier = 5000
+    df = przetworz_rozgrywki(bgg_ids=wybrane_gry, ilosc_stron=40, force_refresh=False, offline_only=True, ile_gier=ile_gier)
     end_time = time.perf_counter()
     total_time = end_time - start_time
     print(f"Czas wykonania: {total_time:.2f} sekund")
