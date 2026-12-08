@@ -1,4 +1,4 @@
-const API_BASE_URL = "http://127.0.0.1:8000/api/v1/auth";
+const API_BASE_URL = "http://127.0.0.1:8000/api/auth";
 
 /**
  * Extract readable error message from FastAPI JSON responses (string or 422 validation list).

@@ -12,7 +12,7 @@ from collections import Counter
 from itertools import chain, combinations
 from sklearn.preprocessing import MultiLabelBinarizer
 
-PLAY_CSV_PATH = Path(__file__).resolve().parents[1] / "bgg_cache" / "bgg_plays" / "training_plays.csv"
+PLAY_CSV_PATH = Path(__file__).resolve().parents[2] / "data" / "processed" / "training_plays.csv"
 DECIMAL_COLUMNS = ("weight", "bayes_avg", "average", "stddev", "shelf_of_shame_index")
 DISTRIBUTION_COLUMNS = ("optimal_playtime", "weight", "min_player", "max_player", "optimal_player", "min_age", "community_min_age", "bayes_avg", "average", "owned", "users_rated")
 CORRELATION_COLUMNS = ("weight", "optimal_playtime", "year_published", "average", "bayes_avg", "owned", "users_rated", "wishing", "wanting", "trading", "numcomments", "numweights", "shelf_of_shame_index")

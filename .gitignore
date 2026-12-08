@@ -49,17 +49,17 @@ postgres_data/
 
 # 6. Wyniki modeli ML i tymczasowe wagi
 *.joblib
-!recommender_pipeline.joblib
+!backend/app/artifacts/*.joblib
 
-# 7. Duże pliki i archiwa danych
+# 7. Duże pliki, surowy cache BGG i wygenerowane raporty
 *.csv
-!backend/app/bgg_cache/bgg_plays/training_plays.csv
+!backend/data/processed/training_plays.csv
 *.zip
-backend/app/bgg_cache/plays/*.xml
+backend/data/raw/
+backend/data/reports/eda/*.html
 
-# 8. Folder z całą dokumentacją, specyfikacjami i danymi analitycznymi
+# 8. Folder z całą dokumentacją i notatkami lokalnymi
 Folder informacyjny/
 [Ff]older [Ii]nformacyjny/
-dane_kaggle/
 README.md
 
