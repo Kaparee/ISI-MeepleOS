@@ -193,17 +193,15 @@ def load_duration_artifact(artifact_path: Path = MODEL_ARTIFACT_PATH) -> dict[st
 
 def predict_duration(weight: float, base_time: int | float, players_count: int, new_players_ratio: float, text_heaviness: int | None = None, min_playtime: int | None = None, max_playtime: int | None = None, optimal_player: int | None = None, artifact_path: Path = MODEL_ARTIFACT_PATH) -> dict[str, Any]:
     bundle = load_duration_artifact(artifact_path)
-    data = pd.DataFrame([{"weight", "base_time", "players_count", "new_players_ratio", "text_heaviness", "min_playtime", "max_playtime", "optimal_player"}])
+    data = pd.DataFrame([{"weight":weight, "base_time":base_time, "players_count":players_count, "new_players_ratio":new_players_ratio, "text_heaviness":text_heaviness, "min_playtime":min_playtime, "max_playtime":max_playtime, "optimal_player":optimal_player}])
     features_df = add_engineered_features(data)[bundle["feature_columns"]]
     raw_pred = float(bundle["model"].predict(features_df)[0])
     predicted_minutes = int(round(float(np.clip(raw_pred, 5, None))))
 
     return {
-        "mathc_sessions": {
-            "predicted_duration_minutes": predicted_minutes,
-            "base_time": int(round(base_time)),
-            "delta_minutes": int(round(predicted_minutes - base_time)),
-            "predicted_ratio": round(predicted_minutes / base_time, 2) if base_time > 0 else None,
-            "will_extend": bool(base_time > 0 and (predicted_minutes / base_time) > 1.1)
-        }
+        "predicted_duration_minutes": predicted_minutes,
+        "base_time": int(round(base_time)),
+        "delta_minutes": int(round(predicted_minutes - base_time)),
+        "predicted_ratio": round(predicted_minutes / base_time, 2) if base_time > 0 else None,
+        "will_extend": bool(base_time > 0 and (predicted_minutes / base_time) > 1.1)
     }

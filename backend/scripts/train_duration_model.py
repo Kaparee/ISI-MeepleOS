@@ -16,7 +16,7 @@ if __name__ == "__main__":
 
     print("---- group_kfold_5 ----")
     for model_name, levels in metrics["group_kfold_5"].items():
-        p = levels["per_paly"]
+        p = levels["per_play"]
         c = levels["per_game_config"]
         print(f"{model_name}:")
         print(f"per_play: MAE={p["mae"]} minut, R2={p["r2"]}, <=30minut={p["within_30m"]}")
