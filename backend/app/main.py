@@ -5,7 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import engine, Base
 import app.models
-from app.api.auth import router
+from app.api.auth import router as auth_router
+from app.api.games import router as games_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -23,7 +24,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(router, prefix="/api")
+app.include_router(auth_router, prefix="/api")
+app.include_router(games_router, prefix="/api")
 
 if __name__ == "__main__":
     import uvicorn

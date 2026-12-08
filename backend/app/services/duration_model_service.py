@@ -1,4 +1,4 @@
-from logging import exception
+from app.models.game import Game
 from pathlib import Path
 import pandas as pd
 from app.services.eda_service import PLAY_CSV_PATH, load_plays_dataframe
@@ -13,6 +13,7 @@ from sklearn.compose import TransformedTargetRegressor
 import json
 import numpy as np
 import joblib
+from functools import lru_cache
 
 MODEL_ARTIFACT_PATH = Path(__file__).resolve().parents[1] / "artifacts" / "duration_model.joblib"
 FEATURE_COLUMNS = ("weight", "base_time", "players_count", "new_players_ratio", "text_heaviness", "min_playtime", "optimal_player", "playtime_span", "players_vs_opt", "base_x_players", "base_x_new")
@@ -187,6 +188,7 @@ def train_and_save_duration_model(artifact_path: Path = MODEL_ARTIFACT_PATH) -> 
 
     return {"artifact_path": str(artifact_path), "model_name": winner_name, "rows_count": len(df), "games_count": int(df[GROUP_COLUMN].nunique()), "metrics": metrics}
 
+@lru_cache(maxsize=2)
 def load_duration_artifact(artifact_path: Path = MODEL_ARTIFACT_PATH) -> dict[str, Any]:
     if not artifact_path.exists(): raise FileNotFoundError(f"Brak modelu w {artifact_path}")
     return joblib.load(artifact_path)
@@ -205,3 +207,24 @@ def predict_duration(weight: float, base_time: int | float, players_count: int, 
         "predicted_ratio": round(predicted_minutes / base_time, 2) if base_time > 0 else None,
         "will_extend": bool(base_time > 0 and (predicted_minutes / base_time) > 1.1)
     }
+
+def predict_duration_for_game(game: Game, players_count: int, new_players_count: int = 0, artifact_path: Path = MODEL_ARTIFACT_PATH) -> dict[str, Any]:
+    if players_count < 1 or not (0 <= new_players_count <= players_count): raise ValueError("Podano złą ilość graczy")
+    new_players_ratio = new_players_count / players_count
+
+    base_time = 60
+    for candidate in (game.optimal_playtime, game.max_playtime, game.min_playtime):
+        if candidate is not None and candidate > 0:
+            base_time = candidate
+            break
+
+    if game.weight is not None:
+        weight = float(game.weight)
+    else:
+        raise ValueError("Podana gra nie nadaję się do wyliczenia jej przybliżonej długości rozgrywki")
+
+    result = predict_duration(weight, base_time, players_count, new_players_ratio, game.text_heaviness, game.min_playtime, game.max_playtime, game.optimal_player, artifact_path)
+
+    result["new_players_ratio"] = round(new_players_ratio, 2)
+
+    return result
