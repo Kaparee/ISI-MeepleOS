@@ -11,7 +11,7 @@ if __name__ == "__main__":
     for split_name in ("random_80_20", "group_by_game"):
         print(f"---- {split_name} ----")
         for model_name, scores in metrics[split_name].items():
-            print(f"{model_name}: MAE={scores["mae"]} minut, RMSE={scores["rmse"]}, R2={scores["r2"]}, <=30minut={scores["within_30m"]}")
+            print(f"{model_name}: MAE={scores["mae"]} minut, RMSE={scores["rmse"]}, R2={scores["r2"]}, <= 30minut = {scores["within_30m"]}")
             print()
 
     print("---- group_kfold_5 ----")
@@ -19,8 +19,8 @@ if __name__ == "__main__":
         p = levels["per_play"]
         c = levels["per_game_config"]
         print(f"{model_name}:")
-        print(f"per_play: MAE={p["mae"]} minut, R2={p["r2"]}, <=30minut={p["within_30m"]}")
-        print(f"per_game_config: MAE={c["mae"]} minut, R2={c["r2"]}, <=30minut={c["within_30m"]}")
+        print(f"per_play: MAE={p["mae"]} minut, R2={p["r2"]}, <=30 minut = {p["within_30m"]}")
+        print(f"per_game_config: MAE={c["mae"]} minut, R2={c["r2"]}, <=30 minut = {c["within_30m"]}")
         print()
 
     print("TESTOWE GRY")

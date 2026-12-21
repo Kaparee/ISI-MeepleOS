@@ -135,7 +135,7 @@ def parse_bgg_item(item):
     community_players_max = None
     players_pool = item.find("./poll-summary[@name='suggested_numplayers']")
     if players_pool is not None:
-        rec_res = players_pool.find("./result[@name='recommmendedwith']")
+        rec_res = players_pool.find("./result[@name='recommendedwith']")
         if rec_res is not None:
             tekst = rec_res.get("value")
             bufor = re.findall(r'\d+', tekst)
