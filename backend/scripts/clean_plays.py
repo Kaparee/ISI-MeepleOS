@@ -327,8 +327,8 @@ def przetworz_rozgrywki(bgg_ids: list[int] = [13], ilosc_stron: int = 10, force_
 
     return df
 
-def pobierz_reprezentatywne_gry(n_na_trudnosc: int = 4) -> list[int]:
-    games_json = PROCESSED_DIR / "top1000_games.json"
+def pobierz_reprezentatywne_gry(n_na_trudnosc: int = 4, ile_gier: int = 5000) -> list[int]:
+    games_json = PROCESSED_DIR / f"top{ile_gier}_games.json"
     with open(games_json, mode="r", encoding="utf-8") as f:
         games = json.load(f)
 
@@ -369,8 +369,8 @@ def pobierz_reprezentatywne_gry(n_na_trudnosc: int = 4) -> list[int]:
 
 if __name__ == "__main__":
     start_time = time.perf_counter()
-    wybrane_gry = pobierz_reprezentatywne_gry(n_na_trudnosc=10)
     ile_gier = 5000
+    wybrane_gry = pobierz_reprezentatywne_gry(n_na_trudnosc=30, ile_gier=ile_gier)
     df = przetworz_rozgrywki(bgg_ids=wybrane_gry, ilosc_stron=40, force_refresh=False, offline_only=True, ile_gier=ile_gier)
     end_time = time.perf_counter()
     total_time = end_time - start_time

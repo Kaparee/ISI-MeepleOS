@@ -1,11 +1,9 @@
-import math
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.models.game import Game, GameCopy
-from app.schemas.game import *
+from app.schemas.game import GameSearchItem, GameSearchResponse, DurationPredictionRequest, DurationPredictionResponse
 from app.services.duration_model_service import predict_duration_for_game
 import uuid
 

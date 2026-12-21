@@ -9,7 +9,6 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import Ridge
 from sklearn.ensemble import RandomForestRegressor, HistGradientBoostingRegressor
 from sklearn.model_selection import ShuffleSplit, GroupShuffleSplit, GroupKFold
-from sklearn.compose import TransformedTargetRegressor
 import json
 import numpy as np
 import joblib
@@ -98,7 +97,7 @@ def build_candidate_models() -> dict[str, Any]:
     return {
         "ridge": Pipeline([("scaler",StandardScaler()), ("model",Ridge(alpha=1.0))]),
         "random_forest": RandomForestRegressor(n_estimators=200, max_depth=20, min_samples_leaf=20, random_state=42, n_jobs=-1),
-        "hist_gradient_boosting_log": TransformedTargetRegressor(regressor=HistGradientBoostingRegressor(max_depth=4, min_samples_leaf=80, max_iter=120, learning_rate=0.05, random_state=42), func=np.log1p, inverse_func=np.expm1)
+        "hist_gradient_boosting": HistGradientBoostingRegressor(max_depth=4, min_samples_leaf=100, max_iter=300, learning_rate=0.03, l2_regularization=20.0, random_state=42)
     }
 
 def evaluate_on_split(X: pd.DataFrame, y: pd.Series, train_idx, test_idx) -> dict[str, dict[str, float]]:
@@ -165,7 +164,7 @@ def train_and_save_duration_model(artifact_path: Path = MODEL_ARTIFACT_PATH) -> 
     candidates = build_candidate_models()
     kfold_metrics = metrics["group_kfold_5"]
 
-    winner_name = min(candidates.keys(), key=lambda name: kfold_metrics[name]["per_game_config"]["mae"])
+    winner_name = min(("random_forest", "hist_gradient_boosting"), key=lambda name: kfold_metrics[name]["per_game_config"]["mae"])
 
     model = candidates[winner_name]
 
@@ -209,7 +208,7 @@ def predict_duration(weight: float, base_time: int | float, players_count: int, 
     }
 
 def predict_duration_for_game(game: Game, players_count: int, new_players_count: int = 0, artifact_path: Path = MODEL_ARTIFACT_PATH) -> dict[str, Any]:
-    if players_count < 1 or not (0 <= new_players_count <= players_count): raise ValueError("Podano złą ilość graczy")
+    if players_count < 1 or not (0 <= new_players_count <= players_count): raise ValueError("Podano złą liczbę graczy")
     new_players_ratio = new_players_count / players_count
 
     base_time = 60
@@ -221,7 +220,7 @@ def predict_duration_for_game(game: Game, players_count: int, new_players_count:
     if game.weight is not None:
         weight = float(game.weight)
     else:
-        raise ValueError("Podana gra nie nadaję się do wyliczenia jej przybliżonej długości rozgrywki")
+        raise ValueError("Podana gra nie nadaje się do wyliczenia jej przybliżonej długości rozgrywki")
 
     result = predict_duration(weight, base_time, players_count, new_players_ratio, game.text_heaviness, game.min_playtime, game.max_playtime, game.optimal_player, artifact_path)
 

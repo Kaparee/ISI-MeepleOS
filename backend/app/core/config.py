@@ -12,5 +12,8 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", extra="ignore")
 
+    BGG_API_KEY:str = ""
+    SQL_ECHO:bool = False
+
 
 settings = Settings()
