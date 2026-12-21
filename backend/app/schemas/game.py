@@ -20,6 +20,10 @@ class DurationPredictionRequest(BaseModel):
     players_count: int = Field(ge=1, le=20)
     new_players_count: int = Field(default=0, ge=0, le=20)
 
+class DurationFactor(BaseModel):
+    label: str
+    impact_minutes: float
+
 class DurationPredictionResponse(BaseModel):
     game_id: uuid.UUID
     title: str
@@ -31,6 +35,12 @@ class DurationPredictionResponse(BaseModel):
     delta_minutes: int
     predicted_ratio: float | None = None
     will_extend: bool
+    interval_low_minutes: int | None = None
+    interval_high_minutes: int | None = None
+    conformal_coverage: float | None = None
+    was_clamped: bool = False
+    baseline_minutes: float | None = None
+    factors: list[DurationFactor] = Field(default_factory=list)
 
 class GameSearchResponse(BaseModel):
     total: int
